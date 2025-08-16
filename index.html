@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jogo da Velha – Neon</title>
+  <style>
+    :root{
+      --bg1:#0f051d; /* fundo escuro */
+      --bg2:#140e2e;
+      --glass: rgba(255,255,255,.06);
+      --accent1:#00e6ff; /* ciano */
+      --accent2:#ff00e6; /* magenta */
+      --accent3:#ffdd00; /* amarelo */
+      --x:#00e6ff;
+      --o:#ff00e6;
+      --win:#9cff57; /* verde */
+      --shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 0 20px rgba(255,255,255,.04);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color:#fff; background: radial-gradient(1200px 800px at 20% 10%, #220a3a, transparent 60%),
+                 radial-gradient(1000px 700px at 80% 90%, #051a3a, transparent 60%),
+                 linear-gradient(135deg, var(--bg1), var(--bg2));
+      overflow:hidden; /* para o canvas de confete ficar fixo */
+    }
+
+    /* Glow animado de fundo */
+    .glow{
+      position:fixed; inset:-40vmax; pointer-events:none; z-index:-2;
+      background: conic-gradient(from 0deg, #00e6ff33, #ff00e633, #ffdd0033, #00e6ff33);
+      filter: blur(140px) saturate(140%);
+      animation: swirl 24s linear infinite;
+    }
+    @keyframes swirl { to{ transform: rotate(360deg);} }
+
+    .app{ min-height:100%; display:grid; place-items:center; padding:24px; }
+
+    .card{
+      width:min(960px, 94vw);
+      background: linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,.04));
+      border:1px solid rgba(255,255,255,.18);
+      border-radius:24px; box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      padding: clamp(16px, 4vw, 28px);
+    }
+
+    .header{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+    .title{ font-size: clamp(22px, 3.5vw, 34px); letter-spacing:.5px; font-weight:800; }
+    .gradient{ background: linear-gradient(90deg, var(--accent1), var(--accent2), var(--accent3));
+               -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+    .controls{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .btn{
+      position:relative; border:none; color:#0b0b0b; font-weight:700; letter-spacing:.3px;
+      padding:12px 16px; border-radius:14px; cursor:pointer; overflow:hidden;
+      background: linear-gradient(90deg, var(--accent1), var(--accent2));
+      transition: transform .12s ease, filter .12s ease;
+      box-shadow: 0 10px 20px #00000050, 0 0 24px #00e6ff44, inset 0 0 0 1px #ffffff22;
+    }
+    .btn.alt{ background: linear-gradient(90deg, #ffffff, #f2f2f2); color:#1b1b1b; }
+    .btn:active{ transform: scale(.98); }
+    .btn:hover{ filter: brightness(1.08); }
+
+    .status{ margin-top:12px; font-size: clamp(14px, 2.2vw, 18px); opacity:.9; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+
+    .board{
+      margin-top:22px; display:grid; grid-template-columns: repeat(3, 1fr);
+      gap:14px; width:min(520px, 90vw); aspect-ratio:1/1; margin-inline:auto;
+    }
+    .cell{
+      display:grid; place-items:center; font-weight:900; font-size: clamp(44px, 10vw, 82px);
+      background: var(--glass); border:1px solid rgba(255,255,255,.18); border-radius:18px;
+      box-shadow: var(--shadow);
+      cursor:pointer; position:relative; user-select:none; transition: transform .12s ease, box-shadow .2s ease;
+      text-shadow: 0 0 14px currentColor;
+    }
+    .cell:hover{ transform: translateY(-2px); box-shadow: 0 16px 34px rgba(0,0,0,.46), inset 0 0 28px rgba(255,255,255,.06);} 
+    .cell.disabled{ cursor:not-allowed; opacity:.7; }
+
+    .cell.x{ color: var(--x); }
+    .cell.o{ color: var(--o); }
+
+    .cell.win{ outline:3px solid var(--win); box-shadow: 0 0 24px #9cff5780, inset 0 0 18px #9cff5733; }
+
+    .score{
+      margin-top:18px; display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:center;
+    }
+    .chip{
+      background: rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.2);
+      padding:10px 14px; border-radius:999px; font-weight:700; display:flex; gap:10px; align-items:center;
+      box-shadow: var(--shadow);
+    }
+    .dot{ width:10px; height:10px; border-radius:50%; }
+    .dot.x{ background: var(--x); box-shadow: 0 0 12px var(--x); }
+    .dot.o{ background: var(--o); box-shadow: 0 0 12px var(--o); }
+    .dot.d{ background: var(--accent3); box-shadow: 0 0 12px var(--accent3); }
+
+    .footer{ margin-top:22px; text-align:center; opacity:.7; font-size:12px; }
+
+    /* Toast */
+    .toast{
+      position: fixed; left:50%; transform: translateX(-50%);
+      bottom:22px; padding:12px 16px; border-radius:14px; font-weight:700;
+      background: rgba(0,0,0,.6); border:1px solid rgba(255,255,255,.2); backdrop-filter: blur(8px);
+      box-shadow: var(--shadow); opacity:0; pointer-events:none; transition: opacity .25s ease, transform .25s ease;
+    }
+    .toast.show{ opacity:1; transform: translateX(-50%) translateY(-6px); }
+
+    /* Confete Canvas */
+    canvas#confetti{ position:fixed; inset:0; z-index:999; pointer-events:none; }
+
+    @media (max-width:420px){ .controls{ width:100%; } .btn{ flex:1; text-align:center; } }
+  </style>
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <canvas id="confetti"></canvas>
+
+  <main class="app">
+    <section class="card" role="application" aria-label="Jogo da Velha">
+      <header class="header">
+        <div class="title">Jogo da Velha <span class="gradient">Neon</span></div>
+        <div class="controls">
+          <button class="btn" id="btn-novo" aria-label="Novo jogo">Novo jogo</button>
+          <button class="btn alt" id="btn-reset" aria-label="Zerar placar">Zerar placar</button>
+        </div>
+      </header>
+
+      <div class="status" id="status" aria-live="polite">Vez de <strong>X</strong></div>
+
+      <section class="board" id="board" role="grid" aria-label="Tabuleiro 3 por 3"></section>
+
+      <div class="score" aria-label="Placar">
+        <div class="chip"><span class="dot x"></span> X: <span id="scoreX">0</span></div>
+        <div class="chip"><span class="dot o"></span> O: <span id="scoreO">0</span></div>
+        <div class="chip"><span class="dot d"></span> Empates: <span id="scoreD">0</span></div>
+      </div>
+
+      <div class="footer">Feito com ❤️ em HTML, CSS e JavaScript</div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">Copiado!</div>
+
+  <script>
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const scoreXEl = document.getElementById('scoreX');
+    const scoreOEl = document.getElementById('scoreO');
+    const scoreDEl = document.getElementById('scoreD');
+    const btnNovo = document.getElementById('btn-novo');
+    const btnReset = document.getElementById('btn-reset');
+
+    const winPatterns = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    let board = Array(9).fill(null);
+    let current = 'X';
+    let playing = true;
+    let scores = JSON.parse(localStorage.getItem('tictactoe-scores')||'{"X":0,"O":0,"D":0}');
+    scoreXEl.textContent = scores.X; scoreOEl.textContent = scores.O; scoreDEl.textContent = scores.D;
+
+    function renderBoard(){
+      boardEl.innerHTML = '';
+      for(let i=0;i<9;i++){
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.setAttribute('role','gridcell');
+        cell.setAttribute('aria-label', `célula ${i+1}`);
+        cell.addEventListener('click', () => play(i));
+        boardEl.appendChild(cell);
+      }
+    }
+
+    function updateStatus(text){ statusEl.innerHTML = text; }
+
+    function play(i){
+      if(!playing || board[i]) return;
+      board[i] = current;
+      const cell = boardEl.children[i];
+      cell.textContent = current;
+      cell.classList.add(current.toLowerCase());
+
+      const win = checkWin();
+      if(win){
+        celebrate(win);
+        playing = false;
+        scores[current]++; saveScores();
+        updateStatus(`Vitória de <strong>${current}</strong>!`);
+        return;
+      }
+      if(board.every(Boolean)){
+        scores.D++; saveScores();
+        updateStatus('Deu <strong>empate</strong>!');
+        playing = false; drawConfetti();
+        return;
+      }
+      current = current === 'X' ? 'O' : 'X';
+      updateStatus(`Vez de <strong>${current}</strong>`);
+    }
+
+    function checkWin(){
+      for(const [a,b,c] of winPatterns){
+        if(board[a] && board[a]===board[b] && board[a]===board[c]){
+          [a,b,c].forEach(idx=> boardEl.children[idx].classList.add('win'));
+          return [a,b,c];
+        }
+      }
+      return null;
+    }
+
+    function newGame(){
+      board = Array(9).fill(null);
+      playing = true; current = Math.random()>.5? 'X':'O';
+      renderBoard();
+      updateStatus(`Vez de <strong>${current}</strong>`);
+    }
+
+    function saveScores(){
+      localStorage.setItem('tictactoe-scores', JSON.stringify(scores));
+      scoreXEl.textContent = scores.X; scoreOEl.textContent = scores.O; scoreDEl.textContent = scores.D;
+    }
+
+    btnNovo.addEventListener('click', newGame);
+    btnReset.addEventListener('click', ()=>{ scores={X:0,O:0,D:0}; saveScores(); toast('Placar zerado'); });
+
+    const confettiCanvas = document.getElementById('confetti');
+    const ctx = confettiCanvas.getContext('2d');
+    let particles = []; let rafId = null; let confettiTimeout = null;
+
+    function resize(){ confettiCanvas.width = innerWidth; confettiCanvas.height = innerHeight; }
+    addEventListener('resize', resize); resize();
+
+    function makeParticles(n=140){
+      const arr=[]; const colors=["#00e6ff","#ff00e6","#ffdd00","#9cff57","#ffffff"];
+      for(let i=0;i<n;i++) arr.push({
+        x: Math.random()*confettiCanvas.width,
+        y: -20 - Math.random()*40,
+        vx: (Math.random()-0.5)*2,
+        vy: 2+Math.random()*3,
+        size: 3+Math.random()*5,
+        rot: Math.random()*Math.PI,
+        vr: (Math.random()-0.5)*0.2,
+        color: colors[(Math.random()*colors.length)|0]
+      });
+      return arr;
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,confettiCanvas.width, confettiCanvas.height);
+      particles.forEach(p=>{
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = p.color; ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+        ctx.restore();
+      });
+      particles = particles.filter(p=> p.y < confettiCanvas.height+20);
+      if(particles.length>0) rafId = requestAnimationFrame(draw); else cancelAnimationFrame(rafId);
+    }
+
+    function drawConfetti(){
+      particles = particles.concat(makeParticles());
+      if(!rafId) rafId = requestAnimationFrame(draw);
+      clearTimeout(confettiTimeout);
+      confettiTimeout = setTimeout(()=> particles=[], 1600);
+    }
+
+    function celebrate(indices){
+      indices.forEach(i=>{
+        const c = boardEl.children[i];
+        c.animate([
+          {transform:'scale(1)', filter:'brightness(1.0)'},
+          {transform:'scale(1.08)', filter:'brightness(1.4)'},
+          {transform:'scale(1)', filter:'brightness(1.0)'}
+        ], {duration:600, easing:'ease'});
+      });
+      drawConfetti();
+    }
+
+    const toastEl = document.getElementById('toast');
+    function toast(msg){
+      toastEl.textContent = msg; toastEl.classList.add('show');
+      setTimeout(()=> toastEl.classList.remove('show'), 1800);
+    }
+
+    statusEl.addEventListener('click', ()=>{
+      const text = statusEl.textContent.replace(/\s+/g,' ').trim();
+      navigator.clipboard?.writeText(text); toast('Status copiado');
+    });
+
+    renderBoard();
+  </script>
+</body>
+</html>
